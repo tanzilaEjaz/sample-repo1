@@ -1,0 +1,17 @@
+body {
+  background: #f8f9fa;
+}
+
+.card-title .badge {
+  font-size: 0.9rem;
+}
+
+.table td, .table th {
+  vertical-align: middle;
+}
+
+.btn-icon {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
