@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Smart Search & Filter</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Bebas+Neue&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0d0f14;
+      --panel:     #13161e;
+      --card:      #181c26;
+      --border:    #252a38;
+      --accent:    #e8ff47;
+      --accent2:   #47c8ff;
+      --present:   #3dffa0;
+      --absent:    #ff5c6a;
+      --text:      #e6eaf5;
+      --muted:     #6b7494;
+      --radius:    4px;
+    }
+
+    html, body {
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'IBM Plex Sans', sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* ─── Noise Overlay ─────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      opacity: 0.4;
+    }
+
+    .wrapper {
+      position: relative; z-index: 1;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 40px 20px 80px;
+    }
+
+    /* ─── Header ─────────────────────────────────── */
+    header {
+      margin-bottom: 40px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 20px;
+    }
+
+    .logo-block .label {
+      font-family: 'Space Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 3px;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .logo-block h1 {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: clamp(36px, 6vw, 64px);
+      letter-spacing: 2px;
+      line-height: 1;
+      color: var(--accent);
+      text-shadow: 0 0 40px rgba(232,255,71,0.25);
+    }
+
+    .header-stats {
+      font-family: 'Space Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+      text-align: right;
+      line-height: 1.8;
+    }
+
+    .header-stats span {
+      color: var(--text);
+      font-weight: 700;
+    }
+
+    /* ─── Controls Panel ─────────────────────────── */
+    .controls {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 24px;
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    /* Search input */
+    .search-wrap {
+      flex: 1;
+      min-width: 200px;
+      position: relative;
+    }
+
+    .search-wrap svg {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--muted);
+      pointer-events: none;
+      transition: color .2s;
+    }
+
+    .search-wrap:focus-within svg { color: var(--accent); }
+
+    #searchInput {
+      width: 100%;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 16px 12px 44px;
+      color: var(--text);
+      font-family: 'IBM Plex Sans', sans-serif;
+      font-size: 14px;
+      outline: none;
+      transition: border-color .2s, box-shadow .2s;
+    }
+
+    #searchInput::placeholder { color: var(--muted); }
+
+    #searchInput:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(232,255,71,0.1);
+    }
+
+    .clear-btn {
+      position: absolute;
+      right: 10px; top: 50%;
+      transform: translateY(-50%);
+      background: none; border: none; cursor: pointer;
+      color: var(--muted);
+      padding: 4px; border-radius: 50%;
+      display: none;
+      align-items: center; justify-content: center;
+      transition: color .2s;
+    }
+
+    .clear-btn:hover { color: var(--absent); }
+    .clear-btn.visible { display: flex; }
+
+    /* Filter chips */
+    .filter-group {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .chip {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      padding: 9px 18px;
+      font-family: 'Space Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      cursor: pointer;
+      color: var(--muted);
+      transition: all .18s;
+      white-space: nowrap;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .chip::before {
+      content: '';
+      position: absolute; inset: 0;
+      background: currentColor;
+      opacity: 0;
+      transition: opacity .18s;
+    }
+
+    .chip:hover { color: var(--text); border-color: var(--text); }
+
+    .chip.active[data-filter="all"] {
+      color: var(--accent);
+      border-color: var(--accent);
+      background: rgba(232,255,71,0.08);
+      box-shadow: 0 0 14px rgba(232,255,71,0.12);
+    }
+
+    .chip.active[data-filter="present"] {
+      color: var(--present);
+      border-color: var(--present);
+      background: rgba(61,255,160,0.08);
+      box-shadow: 0 0 14px rgba(61,255,160,0.12);
+    }
+
+    .chip.active[data-filter="absent"] {
+      color: var(--absent);
+      border-color: var(--absent);
+      background: rgba(255,92,106,0.08);
+      box-shadow: 0 0 14px rgba(255,92,106,0.12);
+    }
+
+    /* ─── Results bar ────────────────────────────── */
+    .results-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      font-family: 'Space Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .results-count strong {
+      color: var(--accent);
+      font-size: 13px;
+    }
+
+    .sort-hint {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* ─── Grid ───────────────────────────────────── */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 14px;
+    }
+
+    /* ─── Card ───────────────────────────────────── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      cursor: default;
+      transition: transform .18s, border-color .18s, box-shadow .18s;
+      animation: fadeUp .3s ease both;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 30px rgba(0,0,0,0.4);
+    }
+
+    .card.present:hover { border-color: rgba(61,255,160,0.35); }
+    .card.absent:hover  { border-color: rgba(255,92,106,0.25); }
+
+    /* Avatar */
+    .avatar {
+      width: 46px; height: 46px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 18px;
+      letter-spacing: 1px;
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .card.present .avatar {
+      background: rgba(61,255,160,0.12);
+      color: var(--present);
+      border: 1.5px solid rgba(61,255,160,0.3);
+    }
+
+    .card.absent .avatar {
+      background: rgba(255,92,106,0.1);
+      color: var(--absent);
+      border: 1.5px solid rgba(255,92,106,0.25);
+    }
+
+    /* Status dot */
+    .dot {
+      position: absolute;
+      bottom: 1px; right: 1px;
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      border: 2px solid var(--card);
+    }
+
+    .card.present .dot { background: var(--present); box-shadow: 0 0 6px var(--present); }
+    .card.absent  .dot { background: var(--absent); }
+
+    /* Info */
+    .info { flex: 1; min-width: 0; }
+
+    .info .name {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 3px;
+    }
+
+    .info .name mark {
+      background: rgba(232,255,71,0.25);
+      color: var(--accent);
+      border-radius: 2px;
+      padding: 0 1px;
+    }
+
+    .info .role {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .info .id {
+      font-family: 'Space Mono', monospace;
+      font-size: 10px;
+      color: var(--border);
+      margin-top: 2px;
+    }
+
+    /* Badge */
+    .badge {
+      font-family: 'Space Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      padding: 4px 8px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    .card.present .badge {
+      background: rgba(61,255,160,0.1);
+      color: var(--present);
+      border: 1px solid rgba(61,255,160,0.25);
+    }
+
+    .card.absent .badge {
+      background: rgba(255,92,106,0.08);
+      color: var(--absent);
+      border: 1px solid rgba(255,92,106,0.2);
+    }
+
+    /* ─── Empty State ────────────────────────────── */
+    .empty {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 80px 20px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .empty.visible { display: flex; }
+
+    .empty svg { margin-bottom: 16px; opacity: 0.3; }
+
+    .empty p {
+      font-family: 'Space Mono', monospace;
+      font-size: 12px;
+      letter-spacing: 1px;
+    }
+
+    .empty strong {
+      display: block;
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 28px;
+      letter-spacing: 2px;
+      color: var(--border);
+      margin-bottom: 8px;
+    }
+
+    /* ─── Legend ─────────────────────────────────── */
+    .legend {
+      display: flex;
+      gap: 20px;
+      margin-bottom: 16px;
+      font-family: 'Space Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+    }
+
+    .legend-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+    }
+
+    .legend-dot.present { background: var(--present); box-shadow: 0 0 5px var(--present); }
+    .legend-dot.absent  { background: var(--absent); }
+
+    /* ─── Scrollbar ──────────────────────────────── */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    /* ─── Responsive ─────────────────────────────── */
+    @media (max-width: 540px) {
+      .controls { flex-direction: column; align-items: stretch; }
+      header { flex-direction: column; align-items: flex-start; gap: 12px; }
+      .header-stats { text-align: left; }
+    }
+  </style>
+</head>
+<body>
+<div class="wrapper">
+
+  <!-- Header -->
+  <header>
+    <div class="logo-block">
+      <div class="label">Attendance System</div>
+      <h1>SCAN &amp; TRACK</h1>
+    </div>
+    <div class="header-stats">
+      <div>Total &nbsp;<span id="statTotal">0</span></div>
+      <div>Present <span id="statPresent" style="color:var(--present)">0</span></div>
+      <div>Absent &nbsp;<span id="statAbsent" style="color:var(--absent)">0</span></div>
+    </div>
+  </header>
+
+  <!-- Controls -->
+  <div class="controls">
+    <div class="search-wrap">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+      </svg>
+      <input type="text" id="searchInput" placeholder="Search by name or role…" autocomplete="off"/>
+      <button class="clear-btn" id="clearBtn" title="Clear search">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="filter-group">
+      <button class="chip active" data-filter="all">All</button>
+      <button class="chip" data-filter="present">Present</button>
+      <button class="chip" data-filter="absent">Absent</button>
+    </div>
+  </div>
+
+  <!-- Results bar -->
+  <div class="results-bar">
+    <div class="results-count" id="resultsCount"><strong>0</strong> records found</div>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-dot present"></div> Present</div>
+      <div class="legend-item"><div class="legend-dot absent"></div> Absent</div>
+    </div>
+  </div>
+
+  <!-- Grid -->
+  <div class="grid" id="grid"></div>
+
+  <!-- Empty State -->
+  <div class="empty" id="empty">
+    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+      <line x1="8" y1="11" x2="14" y2="11"/>
+    </svg>
+    <strong>NO RESULTS</strong>
+    <p>No records match your search criteria.</p>
+  </div>
+
+</div>
+
+<script>
+  // ─── Dataset ─────────────────────────────────────
+  const people = [
+    { id: 'EMP-001', name: 'Lena Kovacs',      role: 'Frontend Dev',     present: true  },
+    { id: 'EMP-002', name: 'Marcus Bell',       role: 'Backend Dev',      present: false },
+    { id: 'EMP-003', name: 'Priya Sharma',      role: 'UI/UX Designer',   present: true  },
+    { id: 'EMP-004', name: 'Daniel Cruz',       role: 'DevOps Engineer',  present: true  },
+    { id: 'EMP-005', name: 'Sofia Adeyemi',     role: 'Product Manager',  present: false },
+    { id: 'EMP-006', name: 'James Whitfield',   role: 'Data Scientist',   present: true  },
+    { id: 'EMP-007', name: 'Yuki Tanaka',       role: 'Mobile Dev',       present: false },
+    { id: 'EMP-008', name: 'Rachel Osei',       role: 'QA Engineer',      present: true  },
+    { id: 'EMP-009', name: 'Arjun Mehta',       role: 'Full Stack Dev',   present: true  },
+    { id: 'EMP-010', name: 'Emma Johansson',    role: 'Scrum Master',     present: false },
+    { id: 'EMP-011', name: 'Carlos Reyes',      role: 'Security Analyst', present: true  },
+    { id: 'EMP-012', name: 'Amara Nwosu',       role: 'Cloud Architect',  present: false },
+    { id: 'EMP-013', name: 'Oliver Zhang',      role: 'AI Engineer',      present: true  },
+    { id: 'EMP-014', name: 'Fatima Al-Hassan',  role: 'Database Admin',   present: true  },
+    { id: 'EMP-015', name: 'Mikhail Petrov',    role: 'Systems Engineer', present: false },
+    { id: 'EMP-016', name: 'Nina Park',         role: 'Frontend Dev',     present: true  },
+    { id: 'EMP-017', name: 'Leo Fernandez',     role: 'Backend Dev',      present: false },
+    { id: 'EMP-018', name: 'Aisha Williams',    role: 'Product Designer', present: true  },
+  ];
+
+  // ─── State ────────────────────────────────────────
+  let query  = '';
+  let filter = 'all';
+
+  // ─── Elements ─────────────────────────────────────
+  const grid        = document.getElementById('grid');
+  const empty       = document.getElementById('empty');
+  const searchInput = document.getElementById('searchInput');
+  const clearBtn    = document.getElementById('clearBtn');
+  const chips       = document.querySelectorAll('.chip');
+  const resultsCount = document.getElementById('resultsCount');
+  const statTotal   = document.getElementById('statTotal');
+  const statPresent = document.getElementById('statPresent');
+  const statAbsent  = document.getElementById('statAbsent');
+
+  // ─── Stats ────────────────────────────────────────
+  function updateStats() {
+    const total   = people.length;
+    const present = people.filter(p => p.present).length;
+    const absent  = total - present;
+    statTotal.textContent   = total;
+    statPresent.textContent = present;
+    statAbsent.textContent  = absent;
+  }
+
+  // ─── Highlight ────────────────────────────────────
+  function highlight(text, q) {
+    if (!q) return text;
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return text.replace(new RegExp(`(${escaped})`, 'gi'),
+      '<mark>$1</mark>');
+  }
+
+  // ─── Initials ─────────────────────────────────────
+  function initials(name) {
+    return name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  }
+
+  // ─── Render ───────────────────────────────────────
+  function render() {
+    const q = query.trim().toLowerCase();
+
+    const filtered = people.filter(p => {
+      const matchName = p.name.toLowerCase().includes(q) ||
+                        p.role.toLowerCase().includes(q);
+      const matchFilter =
+        filter === 'all' ? true :
+        filter === 'present' ? p.present :
+        !p.present;
+      return matchName && matchFilter;
+    });
+
+    // Results label
+    resultsCount.innerHTML = `<strong>${filtered.length}</strong> record${filtered.length !== 1 ? 's' : ''} found`;
+
+    // Clear grid
+    grid.innerHTML = '';
+
+    if (filtered.length === 0) {
+      empty.classList.add('visible');
+      return;
+    }
+    empty.classList.remove('visible');
+
+    filtered.forEach((p, i) => {
+      const card = document.createElement('div');
+      card.className = `card ${p.present ? 'present' : 'absent'}`;
+      card.style.animationDelay = `${i * 35}ms`;
+
+      card.innerHTML = `
+        <div class="avatar">
+          ${initials(p.name)}
+          <span class="dot"></span>
+        </div>
+        <div class="info">
+          <div class="name">${highlight(p.name, q)}</div>
+          <div class="role">${highlight(p.role, q)}</div>
+          <div class="id">${p.id}</div>
+        </div>
+        <div class="badge">${p.present ? 'Present' : 'Absent'}</div>
+      `;
+
+      grid.appendChild(card);
+    });
+  }
+
+  // ─── Event listeners ──────────────────────────────
+  searchInput.addEventListener('input', () => {
+    query = searchInput.value;
+    clearBtn.classList.toggle('visible', query.length > 0);
+    render();
+  });
+
+  clearBtn.addEventListener('click', () => {
+    searchInput.value = '';
+    query = '';
+    clearBtn.classList.remove('visible');
+    searchInput.focus();
+    render();
+  });
+
+  chips.forEach(chip => {
+    chip.addEventListener('click', () => {
+      chips.forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      filter = chip.dataset.filter;
+      render();
+    });
+  });
+
+  // ─── Init ─────────────────────────────────────────
+  updateStats();
+  render();
+</script>
+</body>
+</html>
